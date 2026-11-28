@@ -83,3 +83,10 @@ Medido com amostras sem média (`PONTE141.bruto = {}`), 35–40 quadros por roda
 - **Correção 2:** alcance por tamanho: peças com raio < 1 m somem a 55% do alcance do nível, < 3 m a 80%, as grandes vão até o alcance (vale também para as peças congeladas).
 - Resultado: **~425 → ~268 objetos por quadro (−37%)**. O tempo em ms ficou dentro do ruído desta máquina (renderização por software, ~1 quadro/s). Desenhos por quadro iguais (~362). Fotos perto e longe iguais.
 - Desenhos no passo principal (~227): 92 de malhas copiadas, 40 de cenário juntado, 23 do terreno, 31 de florestas, 158 instâncias em lote (personagens etc.).
+
+## Rodada 6 — o que sobrou da fase 3 (28/11/2026)
+
+- **Os ~30 desenhos a mais no médio/alto:** medido com e sem o congelamento das peças paradas: 324 contra 329 desenhos. Não existem mais (foram resolvidos pelas rodadas 4 e 5).
+- **Testado e desfeito:** recalcular só as matrizes que mudaram. Conferido igual ao three.js em 25 árvores aleatórias, mas ficou **mais lento** (0,49 → 0,80 ms com tudo parado, 1,55 → 1,87 ms com metade mexendo, 3.600 objetos): comparar os números custa mais que refazer a conta. O teste das árvores aleatórias ficou no `testes/camada.mjs`.
+- **Feito:** a cópia dos objetos que se mexem reaproveita a mesma matriz do Babylon em vez de criar uma nova por objeto a cada quadro (~270 matrizes novas por quadro a menos = menos lixo na memória). Tempo em ms dentro do ruído desta máquina.
+- **Conclusão medida:** o que sobra por quadro (matrizes ~2 ms, cópia ~3 ms neste computador de testes) é o trabalho de mover os ~270 objetos que realmente se mexem. Reescrever os 130 arquivos para criar tudo direto no Babylon trocaria essa cópia por outra parecida; o ganho que dá para medir aqui não justifica o risco.

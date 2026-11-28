@@ -48,8 +48,24 @@ const arvore = T => { const out = []; const s = new T.Scene(); const g = new T.G
   const l = new T.PointLight(0xffaa00, 2, 30); out.push([l.color.getHex(), l.intensity, l.distance, l.decay, l.type]);
   return out; };
 cmp('árvore de objetos', arvore(A), arvore(B));
+// árvores aleatórias: mexer, trocar de pai, matriz manual, perguntar posição no mundo — a matriz no mundo de todos tem que bater
+const arvoreAleatoria = (T, sem) => { seed = sem; const s = new T.Scene(); const objs = [s]; const out = [];
+  for (let i = 0; i < 60; i++) { const o = rnd() < .5 ? new T.Group() : new T.Mesh(new T.BoxGeometry()); objs[ri(0, objs.length - 1)].add(o); o.position.set(r(4) - 2, r(4) - 2, r(4) - 2); o.rotation.set(r(), r(), r()); objs.push(o); }
+  for (let passo = 0; passo < 40; passo++) {
+    for (let k = 0; k < 12; k++) { const o = objs[ri(1, objs.length - 1)]; const op = ri(0, 9);
+      if (op === 0) o.position.x += r(1) - .5; else if (op === 1) o.rotation.y += r(1); else if (op === 2) o.scale.setScalar(.5 + r(1));
+      else if (op === 3) { const novo = objs[ri(0, objs.length - 1)]; let a = novo, ciclo = false; while (a) { if (a === o) ciclo = true; a = a.parent; } if (!ciclo) novo.add(o); }
+      else if (op === 4) out.push(o.getWorldPosition(new T.Vector3()).toArray());
+      else if (op === 5) { o.matrixAutoUpdate = false; o.position.z += .3; o.updateMatrix(); }
+      else if (op === 6) { o.matrixAutoUpdate = true; }
+      else if (op === 7) o.applyMatrix4(new T.Matrix4().makeRotationZ(r(1)));
+      else if (op === 8) { o.updateWorldMatrix(true, true); out.push(Array.from(o.matrixWorld.elements)); }
+      else { const novo = objs[ri(0, objs.length - 1)]; let a = novo, ciclo = false; while (a) { if (a === o) ciclo = true; a = a.parent; } if (!ciclo) novo.attach(o); } }
+    s.updateMatrixWorld(); out.push(objs.map(o => Array.from(o.matrixWorld.elements)));
+  } return out; };
+for (let t = 0; t < 25; t++) cmp('árvore aleatória ' + t, arvoreAleatoria(A, 1000 + t), arvoreAleatoria(B, 1000 + t));
 // valores padrão dos materiais e objetos (sem identificadores)
-const pad = (T, n) => { const o = new T[n](); const x = {}; for (const k of Object.keys(o)) { if (['uuid', 'id', 'version', '_listeners'].includes(k)) continue; const v = o[k]; x[k] = v && v.isColor ? v.getHex() : v && v.isVector3 ? v.toArray() : v && v.isVector2 ? v.toArray() : (v && typeof v === 'object') ? (v.type || typeof v) : v; } return x; };
+const pad = (T, n) => { const o = new T[n](); const x = {}; for (const k of Object.keys(o)) { if (['uuid', 'id', 'version', '_listeners'].includes(k) || k.startsWith('__')) continue; const v = o[k]; x[k] = v && v.isColor ? v.getHex() : v && v.isVector3 ? v.toArray() : v && v.isVector2 ? v.toArray() : (v && typeof v === 'object') ? (v.type || typeof v) : v; } return x; };
 for (const n of ['MeshBasicMaterial', 'MeshToonMaterial', 'MeshLambertMaterial', 'MeshPhongMaterial', 'MeshStandardMaterial', 'SpriteMaterial', 'PointsMaterial', 'LineBasicMaterial', 'Object3D', 'Group', 'Mesh', 'Sprite', 'Points', 'Line', 'LineSegments', 'Scene', 'PointLight', 'DirectionalLight', 'HemisphereLight', 'AmbientLight', 'PerspectiveCamera', 'Texture', 'LOD', 'Bone'])
   cmp('padrão ' + n, pad(A, n), pad(B, n));
 // nomes que o jogo usa e que precisam existir

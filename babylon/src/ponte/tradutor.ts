@@ -21,7 +21,7 @@ import { CreateLineSystem } from '@babylonjs/core/Meshes/Builders/linesBuilder';
 
 type T3 = any; // objetos do three.js (o jogo usa o r128 global)
 
-interface Rep { b: AbstractMesh; visto: number; m: Float32Array; tipo: string; mat: T3; geo: T3; geoV: number; matV: number }
+interface Rep { b: AbstractMesh; wm?: Matrix; visto: number; m: Float32Array; tipo: string; mat: T3; geo: T3; geoV: number; matV: number }
 
 const PRIMITIVAS = new Set(['SphereGeometry', 'BoxGeometry', 'CylinderGeometry', 'ConeGeometry', 'TorusGeometry', 'PlaneGeometry', 'CircleGeometry', 'RingGeometry', 'OctahedronGeometry', 'IcosahedronGeometry', 'DodecahedronGeometry', 'TetrahedronGeometry', 'TorusKnotGeometry', 'CapsuleGeometry']);
 export class Tradutor {
@@ -215,7 +215,8 @@ export class Tradutor {
     for (let i = 0; i < 16; i++) if (m[i] !== e[i]) { mudou = true; m[i] = e[i]; }
     if (mudou) {
       if (tipo === 'sprite') { r.b.position.set(e[12], e[13], e[14]); r.b.scaling.set(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), 1); }
-      else r.b.freezeWorldMatrix(Matrix.FromArray(m));
+      else { // reaproveita a mesma matriz do Babylon (antes criava uma nova por objeto a cada quadro = lixo na memória)
+        const w = r.wm || (r.wm = new Matrix()); Matrix.FromArrayToRef(m, 0, w); r.b.freezeWorldMatrix(w); }
     }
     void mundo;
     return r;
