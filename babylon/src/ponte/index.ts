@@ -127,7 +127,8 @@ class Ponte {
     if (this.sombra) { this.sombra.dispose(); this.sombra = null; }
     const sol = [...this.luzes.values()].find(l => l instanceof DirectionalLight) as DirectionalLight | undefined;
     if (sol && n !== 'muitobaixo') {
-      const res = n === 'ultra' ? 4096 : n === 'alto' ? 2048 : n === 'medio' ? 2048 : 1024;
+      // ultra: 2048 com filtro alto (antes 4096: 4× a memória e o custo, sem diferença visível na área de 96 m da sombra)
+      const res = n === 'ultra' ? 2048 : n === 'alto' ? 2048 : n === 'medio' ? 2048 : 1024;
       // sombra que acompanha o jogador (como no jogo original): nítida perto, sem custo longe
       const g = new ShadowGenerator(res, sol); g.usePercentageCloserFiltering = true; g.filteringQuality = n === 'ultra' ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM;
       g.darkness = 0.12; g.bias = 0.0015; g.normalBias = 0.02; g.transparencyShadow = false;
@@ -138,8 +139,10 @@ class Ponte {
     }
     // brilho só nos efeitos de magia (materiais de soma de luz) e no que o jogo já marca como brilhante
     if (this.glow) { this.glow.dispose(); this.glow = null; }
+    const pr = Math.max(0.5, (R.getPixelRatio && R.getPixelRatio()) || 1); const telaFina = pr >= 1.75; // alto/ultra em tela de celular desenham com 2× pixels
     if (n !== 'muitobaixo') {
-      const gl = new GlowLayer('brilho', s, { mainTextureRatio: n === 'baixo' ? 0.25 : 0.4, blurKernelSize: n === 'baixo' ? 16 : 32 }); gl.intensity = 0.55;
+      // com 2× pixels a camada de brilho usa uma fração menor da tela: mesmo tamanho real, 1/2,5 do trabalho
+      const gl = new GlowLayer('brilho', s, { mainTextureRatio: n === 'baixo' ? 0.25 : telaFina ? 0.25 : 0.4, blurKernelSize: n === 'baixo' ? 16 : 32 }); gl.intensity = 0.55;
       gl.customEmissiveColorSelector = (mesh, _sub, mat, res) => { const m = mat as StandardMaterial; const cc = (m && (m.metadata?.corBasica || m.emissiveColor)); if (m && (m.alphaMode === Constants.ALPHA_ADD || m.metadata?.brilha)) res.set(cc.r * 0.45 * m.alpha, cc.g * 0.45 * m.alpha, cc.b * 0.45 * m.alpha, 1); else res.set(0, 0, 0, 0); void mesh; };
       // otimização: a camada de brilho só desenha o que brilha (antes desenhava a cena inteira de novo, em preto)
       const so = (m: AbstractMesh) => { const mt = m.material as StandardMaterial; return !!mt && (mt.alphaMode === Constants.ALPHA_ADD || !!mt.metadata?.brilha); };
@@ -151,13 +154,15 @@ class Ponte {
     const ip = s.imageProcessingConfiguration; ip.toneMappingEnabled = true; ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; ip.exposure = 1.1; ip.contrast = 1.1;
     if (n === 'medio' || n === 'alto' || n === 'ultra') {
       const p = new DefaultRenderingPipeline('pos', true, s, [this.cam]);
-      p.fxaaEnabled = true; p.bloomEnabled = true; p.bloomThreshold = 0.9; p.bloomWeight = n === 'medio' ? 0.22 : 0.32; p.bloomKernel = 40; p.bloomScale = 0.5;
+      p.fxaaEnabled = true; p.bloomEnabled = true; p.bloomThreshold = 0.9; p.bloomWeight = n === 'medio' ? 0.22 : 0.32; p.bloomKernel = telaFina ? 32 : 40; p.bloomScale = telaFina ? 0.35 : 0.5;
       p.imageProcessingEnabled = true; p.imageProcessing.toneMappingEnabled = true; p.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; p.imageProcessing.exposure = 1.1; p.imageProcessing.contrast = 1.12;
       p.imageProcessing.vignetteEnabled = true; p.imageProcessing.vignetteWeight = 0.9; p.imageProcessing.vignetteColor = new Color4(0.08, 0.05, 0.02, 0);
-      if (n !== 'medio') { p.sharpenEnabled = true; p.sharpen.edgeAmount = 0.2; }
+      if (n !== 'medio' && !telaFina) { p.sharpenEnabled = true; p.sharpen.edgeAmount = 0.2; } // com 2× pixels a imagem já é nítida: a passada extra de nitidez só gastava
       this.pipe = p;
     }
-    if (n === 'ultra') { const a = new SSAO2RenderingPipeline('ssao', s, { ssaoRatio: 0.5, blurRatio: 0.5 }, [this.cam]); a.radius = 1.6; a.totalStrength = 0.9; a.samples = 12; a.maxZ = 90; this.ssao = a; }
+    // ultra sem SSAO: ele desenhava a cena inteira mais uma vez (para as sombras de canto) e deixava a imagem com
+    // manchas e auréolas em volta dos objetos; sem ele a imagem fica mais limpa e o celular sofre bem menos
+    void SSAO2RenderingPipeline;
     this.ceu.setEnabled(n !== 'muitobaixo');
   }
 
@@ -279,7 +284,8 @@ class Ponte {
   private filtrarSombras() {
     const sm = this.sombra?.getShadowMap(); if (!sm) return; let c = { x: this.cam.position.x, z: this.cam.position.z }; try { const P = (0, eval)('typeof P!=="undefined"?P:null'); if (P && typeof P.x === 'number') c = { x: P.x, z: P.z }; } catch { /* usa a câmera */ } const L: AbstractMesh[] = [];
     for (const m of this.casters) { if (m.isDisposed() || !m.isEnabled()) continue; const b = m.getBoundingInfo().boundingSphere; const dx = b.centerWorld.x - c.x, dz = b.centerWorld.z - c.z;
-      if (Math.sqrt(dx * dx + dz * dz) - b.radiusWorld < 60) L.push(m); }
+      // só faz sombra o que cai dentro da área de sombra; peças bem pequenas só perto do jogador (de longe a sombra delas nem aparece)
+      const d = Math.sqrt(dx * dx + dz * dz), r = b.radiusWorld; if (d - r < this.raioSombra + 8 && (r >= 0.3 || d < 20)) L.push(m); }
     sm.renderList = L; this.sombrasAtivas = L.length;
   }
   /** teste: esfera flutuando ao lado do jogador e um chão de teste, para conferir as sombras */

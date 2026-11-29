@@ -98,3 +98,11 @@ Medido com amostras sem média (`PONTE141.bruto = {}`), 35–40 quadros por roda
   - Causa principal: cada mudança de material fazia o Babylon percorrer as ~2.800 malhas da cena procurando quem usa aquele material; as magias criam e mudam centenas de materiais → quadros de 0,5 a 2,6 s.
   - Correções: (1) materiais sem imagem e iguais viram um só no Babylon (a transparência de cada objeto vai na malha); (2) mudanças de material feitas com o aviso desligado e um aviso só no fim — e nenhum quando só a transparência muda; (3) materiais novos não avisam ninguém (ainda não estão em malha nenhuma); (4) transparência da imagem decidida na criação (ligar depois reconferia todos os materiais da cena).
   - Pior quadro por grimório, antes → depois (ms, computador de testes): Sonhos 2.596 → 38 · Espacial 982 → 40 · Fogo 614 → 21 · Sangue 417 → 31 · Sombra 409 → 21 · Raio 238 → 10 · Vento 208 → 49 · Sem grimório 197 → 9 · Leão 106 → 17 · Kotodama 90 → 10 · Água 80 → 10 · Algodão 67 → 11.
+
+## Rodada 8 — gráfico Ultra (29/11/2026)
+
+- Ultra sem SSAO (desenhava a cena inteira mais uma vez num buffer de geometria + 12 amostras por pixel; também deixava auréolas). Imagem mais limpa.
+- Sombra do sol no Ultra: 4096 → 2048 (filtro alto mantido). Área da sombra de 96 m: ~4,7 cm por ponto, sem diferença visível; 4× menos memória.
+- Quem faz sombra: só dentro da área de sombra (+8 m), e peças com raio < 0,3 m só a até 20 m do jogador. Sombras na vila: 84 → 73.
+- Telas com 2× pixels (alto e ultra no celular): camada de brilho em 25% da tela (antes 40%), bloom em 35% (antes 50%) com núcleo 32 (antes 40), sem a passada de nitidez (a imagem já é nítida). Mesmo tamanho na imagem, bem menos pixels processados.
+- Teste com tela de celular (2× pixels), Ultra: na versão anterior, soltar a magia de fogo travou o jogo (apareceu "O jogo parou de responder"); na nova, rodou normal. Desenhos por quadro 340 → 329. Fotos antes/depois iguais.
