@@ -64,7 +64,7 @@ export class CenarioNativo {
       if (pers.has(o)) return;
       if (o.isMesh && !o.__nativo && !o.isSkinnedMesh && !o.isInstancedMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.position) {
         const m3 = Array.isArray(o.material) ? o.material[0] : o.material; const dr = o.geometry.drawRange;
-        const ok = m3 && m3.blending !== 2 && m3.visible !== false && (o.layers.mask & 1) !== 0 && !(dr && (dr.start > 0 || dr.count !== Infinity)) && !o.morphTargetInfluences;
+        const ok = m3 && m3.blending !== 2 && !m3.transparent && m3.visible !== false && (o.layers.mask & 1) !== 0 && !(dr && (dr.start > 0 || dr.count !== Infinity)) && !o.morphTargetInfluences;
         if (ok) {
           const e = o.matrixWorld.elements; let st = this.estab.get(o);
           if (!st) { st = { m: new Float32Array(e), n: 0 }; this.estab.set(o, st); }

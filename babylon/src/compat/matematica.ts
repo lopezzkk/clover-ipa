@@ -29,6 +29,15 @@ export const MathUtils = {
   isPowerOfTwo: (v: N) => (v & (v - 1)) === 0 && v !== 0,
   ceilPowerOfTwo: (v: N) => Math.pow(2, Math.ceil(Math.log(v) / Math.LN2)),
   floorPowerOfTwo: (v: N) => Math.pow(2, Math.floor(Math.log(v) / Math.LN2)),
+  setQuaternionFromProperEuler(q: A, a: N, b: N, c: N, order: string) {
+    const c2 = Math.cos(b / 2), s2 = Math.sin(b / 2), c13 = Math.cos((a + c) / 2), s13 = Math.sin((a + c) / 2), c1_3 = Math.cos((a - c) / 2), s1_3 = Math.sin((a - c) / 2), c3_1 = Math.cos((c - a) / 2), s3_1 = Math.sin((c - a) / 2);
+    switch (order) {
+      case 'XYX': q.set(c2 * s13, s2 * c1_3, s2 * s1_3, c2 * c13); break; case 'YZY': q.set(s2 * s1_3, c2 * s13, s2 * c1_3, c2 * c13); break;
+      case 'ZXZ': q.set(s2 * c1_3, s2 * s1_3, c2 * s13, c2 * c13); break; case 'XZX': q.set(c2 * s13, s2 * s3_1, s2 * c3_1, c2 * c13); break;
+      case 'YXY': q.set(s2 * c3_1, c2 * s13, s2 * s3_1, c2 * c13); break; case 'ZYZ': q.set(s2 * s3_1, s2 * c3_1, c2 * s13, c2 * c13); break;
+      default: console.warn('THREE.MathUtils: .setQuaternionFromProperEuler() encountered an unknown order: ' + order);
+    }
+  },
 };
 
 // ---------------------------------------------------------------- Vector2
@@ -156,6 +165,7 @@ export class Quaternion {
     const sinHalf = Math.sqrt(sqrSin), half = Math.atan2(sinHalf, cosHalf), ra = Math.sin((1 - t) * half) / sinHalf, rb = Math.sin(t * half) / sinHalf;
     this._w = w * ra + this._w * rb; this._x = x * ra + this._x * rb; this._y = y * ra + this._y * rb; this._z = z * ra + this._z * rb; this._onChangeCallback(); return this;
   }
+  slerpQuaternions(a: A, b: A, t: N): void { this.copy(a).slerp(b, t); } // igual ao r128 (não devolve nada)
   equals(q: A) { return q._x === this._x && q._y === this._y && q._z === this._z && q._w === this._w; }
   fromArray(a: A, o = 0) { this._x = a[o]; this._y = a[o + 1]; this._z = a[o + 2]; this._w = a[o + 3]; this._onChangeCallback(); return this; }
   toArray(a: A = [], o = 0) { a[o] = this._x; a[o + 1] = this._y; a[o + 2] = this._z; a[o + 3] = this._w; return a; }
@@ -248,6 +258,45 @@ export class Vector4 {
   add(v: A) { this.x += v.x; this.y += v.y; this.z += v.z; this.w += v.w; return this; }
   sub(v: A) { this.x -= v.x; this.y -= v.y; this.z -= v.z; this.w -= v.w; return this; }
   multiplyScalar(s: N) { this.x *= s; this.y *= s; this.z *= s; this.w *= s; return this; } divideScalar(s: N) { return this.multiplyScalar(1 / s); }
+  setX(x: N) { this.x = x; return this; } setY(y: N) { this.y = y; return this; } setZ(z: N) { this.z = z; return this; } setW(w: N) { this.w = w; return this; }
+  setComponent(i: N, v: N) { if (i === 0) this.x = v; else if (i === 1) this.y = v; else if (i === 2) this.z = v; else if (i === 3) this.w = v; else throw new Error('index is out of range: ' + i); return this; }
+  getComponent(i: N) { if (i === 0) return this.x; if (i === 1) return this.y; if (i === 2) return this.z; if (i === 3) return this.w; throw new Error('index is out of range: ' + i); }
+  addScalar(s: N) { this.x += s; this.y += s; this.z += s; this.w += s; return this; }
+  addVectors(a: A, b: A) { this.x = a.x + b.x; this.y = a.y + b.y; this.z = a.z + b.z; this.w = a.w + b.w; return this; }
+  addScaledVector(v: A, s: N) { this.x += v.x * s; this.y += v.y * s; this.z += v.z * s; this.w += v.w * s; return this; }
+  subScalar(s: N) { this.x -= s; this.y -= s; this.z -= s; this.w -= s; return this; }
+  subVectors(a: A, b: A) { this.x = a.x - b.x; this.y = a.y - b.y; this.z = a.z - b.z; this.w = a.w - b.w; return this; }
+  multiply(v: A) { this.x *= v.x; this.y *= v.y; this.z *= v.z; this.w *= v.w; return this; }
+  setAxisAngleFromQuaternion(q: A) { this.w = 2 * Math.acos(q.w); const s = Math.sqrt(1 - q.w * q.w);
+    if (s < 0.0001) { this.x = 1; this.y = 0; this.z = 0; } else { this.x = q.x / s; this.y = q.y / s; this.z = q.z / s; } return this; }
+  setAxisAngleFromRotationMatrix(m: A) {
+    let x, y, z; const e1 = 0.01, e2 = 0.1, te = m.elements, m11 = te[0], m12 = te[4], m13 = te[8], m21 = te[1], m22 = te[5], m23 = te[9], m31 = te[2], m32 = te[6], m33 = te[10];
+    if ((Math.abs(m12 - m21) < e1) && (Math.abs(m13 - m31) < e1) && (Math.abs(m23 - m32) < e1)) {
+      if ((Math.abs(m12 + m21) < e2) && (Math.abs(m13 + m31) < e2) && (Math.abs(m23 + m32) < e2) && (Math.abs(m11 + m22 + m33 - 3) < e2)) { this.set(1, 0, 0, 0); return this; }
+      const xx = (m11 + 1) / 2, yy = (m22 + 1) / 2, zz = (m33 + 1) / 2, xy = (m12 + m21) / 4, xz = (m13 + m31) / 4, yz = (m23 + m32) / 4;
+      if ((xx > yy) && (xx > zz)) { if (xx < e1) { x = 0; y = 0.707106781; z = 0.707106781; } else { x = Math.sqrt(xx); y = xy / x; z = xz / x; } }
+      else if (yy > zz) { if (yy < e1) { x = 0.707106781; y = 0; z = 0.707106781; } else { y = Math.sqrt(yy); x = xy / y; z = yz / y; } }
+      else { if (zz < e1) { x = 0.707106781; y = 0.707106781; z = 0; } else { z = Math.sqrt(zz); x = xz / z; y = yz / z; } }
+      this.set(x, y, z, Math.PI); return this;
+    }
+    let s = Math.sqrt((m32 - m23) * (m32 - m23) + (m13 - m31) * (m13 - m31) + (m21 - m12) * (m21 - m12)); if (Math.abs(s) < 0.001) s = 1;
+    this.x = (m32 - m23) / s; this.y = (m13 - m31) / s; this.z = (m21 - m12) / s; this.w = Math.acos((m11 + m22 + m33 - 1) / 2); return this;
+  }
+  min(v: A) { this.x = Math.min(this.x, v.x); this.y = Math.min(this.y, v.y); this.z = Math.min(this.z, v.z); this.w = Math.min(this.w, v.w); return this; }
+  max(v: A) { this.x = Math.max(this.x, v.x); this.y = Math.max(this.y, v.y); this.z = Math.max(this.z, v.z); this.w = Math.max(this.w, v.w); return this; }
+  clamp(a: A, b: A) { this.x = Math.max(a.x, Math.min(b.x, this.x)); this.y = Math.max(a.y, Math.min(b.y, this.y)); this.z = Math.max(a.z, Math.min(b.z, this.z)); this.w = Math.max(a.w, Math.min(b.w, this.w)); return this; }
+  clampScalar(a: N, b: N) { this.x = Math.max(a, Math.min(b, this.x)); this.y = Math.max(a, Math.min(b, this.y)); this.z = Math.max(a, Math.min(b, this.z)); this.w = Math.max(a, Math.min(b, this.w)); return this; }
+  clampLength(a: N, b: N) { const l = this.length(); return this.divideScalar(l || 1).multiplyScalar(Math.max(a, Math.min(b, l))); }
+  floor() { this.x = Math.floor(this.x); this.y = Math.floor(this.y); this.z = Math.floor(this.z); this.w = Math.floor(this.w); return this; }
+  ceil() { this.x = Math.ceil(this.x); this.y = Math.ceil(this.y); this.z = Math.ceil(this.z); this.w = Math.ceil(this.w); return this; }
+  round() { this.x = Math.round(this.x); this.y = Math.round(this.y); this.z = Math.round(this.z); this.w = Math.round(this.w); return this; }
+  roundToZero() { const r = (v: N) => v < 0 ? Math.ceil(v) : Math.floor(v); this.x = r(this.x); this.y = r(this.y); this.z = r(this.z); this.w = r(this.w); return this; }
+  negate() { this.x = -this.x; this.y = -this.y; this.z = -this.z; this.w = -this.w; return this; }
+  manhattanLength() { return Math.abs(this.x) + Math.abs(this.y) + Math.abs(this.z) + Math.abs(this.w); }
+  setLength(l: N) { return this.normalize().multiplyScalar(l); }
+  lerpVectors(a: A, b: A, t: N) { this.x = a.x + (b.x - a.x) * t; this.y = a.y + (b.y - a.y) * t; this.z = a.z + (b.z - a.z) * t; this.w = a.w + (b.w - a.w) * t; return this; }
+  random() { this.x = Math.random(); this.y = Math.random(); this.z = Math.random(); this.w = Math.random(); return this; }
+  *[Symbol.iterator]() { yield this.x; yield this.y; yield this.z; yield this.w; }
   applyMatrix4(m: A) { const x = this.x, y = this.y, z = this.z, w = this.w, e = m.elements;
     this.x = e[0] * x + e[4] * y + e[8] * z + e[12] * w; this.y = e[1] * x + e[5] * y + e[9] * z + e[13] * w; this.z = e[2] * x + e[6] * y + e[10] * z + e[14] * w; this.w = e[3] * x + e[7] * y + e[11] * z + e[15] * w; return this; }
   dot(v: A) { return this.x * v.x + this.y * v.y + this.z * v.z + this.w * v.w; }
@@ -570,6 +619,13 @@ export class Box3 {
     if (p.normal.y > 0) { mn += p.normal.y * this.min.y; mx += p.normal.y * this.max.y; } else { mn += p.normal.y * this.max.y; mx += p.normal.y * this.min.y; }
     if (p.normal.z > 0) { mn += p.normal.z * this.min.z; mx += p.normal.z * this.max.z; } else { mn += p.normal.z * this.max.z; mx += p.normal.z * this.min.z; }
     return (mn <= -p.constant && mx >= -p.constant); }
+  intersectsTriangle(tri: A) {
+    if (this.isEmpty()) return false; this.getCenter(_tc); _te.subVectors(this.max, _tc);
+    _t0.subVectors(tri.a, _tc); _t1.subVectors(tri.b, _tc); _t2.subVectors(tri.c, _tc); _f0.subVectors(_t1, _t0); _f1.subVectors(_t2, _t1); _f2.subVectors(_t0, _t2);
+    let ax = [0, -_f0.z, _f0.y, 0, -_f1.z, _f1.y, 0, -_f2.z, _f2.y, _f0.z, 0, -_f0.x, _f1.z, 0, -_f1.x, _f2.z, 0, -_f2.x, -_f0.y, _f0.x, 0, -_f1.y, _f1.x, 0, -_f2.y, _f2.x, 0];
+    if (!satForAxes(ax, _t0, _t1, _t2, _te)) return false; ax = [1, 0, 0, 0, 1, 0, 0, 0, 1]; if (!satForAxes(ax, _t0, _t1, _t2, _te)) return false;
+    _tn.crossVectors(_f0, _f1); ax = [_tn.x, _tn.y, _tn.z]; return satForAxes(ax, _t0, _t1, _t2, _te);
+  }
   clampPoint(p: A, t: A) { return t.copy(p).clamp(this.min, this.max); }
   distanceToPoint(p: A) { const c = _bv.copy(p).clamp(this.min, this.max); return c.sub(p).length(); }
   getBoundingSphere(t: A) { this.getCenter(t.center); t.radius = this.getSize(_bv).length() * 0.5; return t; }
@@ -587,6 +643,13 @@ export class Box3 {
   equals(b: A) { return b.min.equals(this.min) && b.max.equals(this.max); }
 }
 const _box = new Box3();
+const _tc = new Vector3(), _te = new Vector3(), _t0 = new Vector3(), _t1 = new Vector3(), _t2 = new Vector3(), _f0 = new Vector3(), _f1 = new Vector3(), _f2 = new Vector3(), _tn = new Vector3(), _sa = new Vector3();
+function satForAxes(axes: N[], v0: A, v1: A, v2: A, ext: A) {
+  for (let i = 0, j = axes.length - 3; i <= j; i += 3) { _sa.fromArray(axes, i);
+    const r = ext.x * Math.abs(_sa.x) + ext.y * Math.abs(_sa.y) + ext.z * Math.abs(_sa.z), p0 = v0.dot(_sa), p1 = v1.dot(_sa), p2 = v2.dot(_sa);
+    if (Math.max(-Math.max(p0, p1, p2), Math.min(p0, p1, p2)) > r) return false; }
+  return true;
+}
 
 export class Sphere {
   center: Vector3; radius: N;
@@ -628,6 +691,7 @@ export class Plane {
   intersectLine(l: A, t: A) { const dir = l.delta(_pv), den = this.normal.dot(dir);
     if (den === 0) { if (this.distanceToPoint(l.start) === 0) return t.copy(l.start); return null; }
     const u = -(l.start.dot(this.normal) + this.constant) / den; if (u < 0 || u > 1) return null; return t.copy(dir).multiplyScalar(u).add(l.start); }
+  intersectsLine(l: A) { const a = this.distanceToPoint(l.start), b = this.distanceToPoint(l.end); return (a < 0 && b > 0) || (b < 0 && a > 0); }
   intersectsBox(b: A) { return b.intersectsPlane(this); } intersectsSphere(s: A) { return s.intersectsPlane(this); }
   coplanarPoint(t: A) { return t.copy(this.normal).multiplyScalar(-this.constant); }
   applyMatrix4(m: A, nm?: A) { const n = nm || _pm3.getNormalMatrix(m), rp = this.coplanarPoint(_pv).applyMatrix4(m), no = this.normal.applyMatrix3(n).normalize(); this.constant = -rp.dot(no); return this; }

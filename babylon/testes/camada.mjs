@@ -64,6 +64,14 @@ const arvoreAleatoria = (T, sem) => { seed = sem; const s = new T.Scene(); const
     s.updateMatrixWorld(); out.push(objs.map(o => Array.from(o.matrixWorld.elements)));
   } return out; };
 for (let t = 0; t < 25; t++) cmp('árvore aleatória ' + t, arvoreAleatoria(A, 1000 + t), arvoreAleatoria(B, 1000 + t));
+// pele (SkinnedMesh) com ossos: o jogo usa nos demônios; a ponte chama boneTransform a cada quadro
+const pele = T => { const g = new T.CylinderGeometry(.3, .3, 2, 6, 4); const p = g.attributes.position, n = p.count; const si = [], sw = [];
+  for (let i = 0; i < n; i++) { const y = p.getY(i) + 1; const b = Math.min(1, Math.floor(y)); si.push(b, Math.min(1, b + 1), 0, 0); const w = y % 1; sw.push(1 - w, w, 0, 0); }
+  g.setAttribute('skinIndex', new T.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(sw, 4));
+  const b0 = new T.Bone(), b1 = new T.Bone(); b0.add(b1); b1.position.y = 1; const m = new T.SkinnedMesh(g, new T.MeshLambertMaterial()); m.add(b0); m.bind(new T.Skeleton([b0, b1]));
+  b1.rotation.z = .6; b0.rotation.x = .2; m.updateMatrixWorld(true); m.skeleton.update(); const out = []; const v = new T.Vector3();
+  for (let i = 0; i < n; i += 3) { m.boneTransform(i, v); out.push(v.toArray()); } return out; };
+cmp('pele com ossos (boneTransform)', pele(A), pele(B));
 // valores padrão dos materiais e objetos (sem identificadores)
 const pad = (T, n) => { const o = new T[n](); const x = {}; for (const k of Object.keys(o)) { if (['uuid', 'id', 'version', '_listeners'].includes(k) || k.startsWith('__')) continue; const v = o[k]; x[k] = v && v.isColor ? v.getHex() : v && v.isVector3 ? v.toArray() : v && v.isVector2 ? v.toArray() : (v && typeof v === 'object') ? (v.type || typeof v) : v; } return x; };
 for (const n of ['MeshBasicMaterial', 'MeshToonMaterial', 'MeshLambertMaterial', 'MeshPhongMaterial', 'MeshStandardMaterial', 'SpriteMaterial', 'PointsMaterial', 'LineBasicMaterial', 'Object3D', 'Group', 'Mesh', 'Sprite', 'Points', 'Line', 'LineSegments', 'Scene', 'PointLight', 'DirectionalLight', 'HemisphereLight', 'AmbientLight', 'PerspectiveCamera', 'Texture', 'LOD', 'Bone'])

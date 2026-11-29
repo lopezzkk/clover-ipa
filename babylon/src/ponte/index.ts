@@ -29,7 +29,7 @@ import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineMa
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { SkyMaterial } from '@babylonjs/materials/sky/skyMaterial';
 import { Tradutor } from './tradutor';
-import { melhorarMaterial, ajustarCena, Grama, Faiscas, texDetalhe } from './visual';
+import { melhorarMaterial, ganhaDetalhe, ajustarCena, Grama, Faiscas, texDetalhe } from './visual';
 import { Mundo } from './mundo';
 import { Interface } from './interface';
 import { Vilas } from './vilas';
@@ -102,6 +102,7 @@ class Ponte {
     this.tr.sombraAdd = m => { this.casters.add(m); this.sombra?.addShadowCaster(m, false); };
     this.tr.sombraRem = m => { this.casters.delete(m); this.sombra?.removeShadowCaster(m, false); };
     this.tr.melhorar = (b, src, obj) => melhorarMaterial(this.scene, b, src, obj);
+    this.tr.temDetalhe = (src, obj) => ganhaDetalhe(src, obj);
     // céu
     this.ceu = CreateBox('ceu', { size: 3000 }, s); const sm = new SkyMaterial('ceu', s); sm.backFaceCulling = false; sm.turbidity = 5; sm.luminance = 1; sm.rayleigh = 1.4; sm.mieCoefficient = 0.004; sm.useSunPosition = true; sm.sunPosition = new Vector3(100, 140, 60);
     this.ceu.material = sm; this.ceu.infiniteDistance = true; this.ceu.isPickable = false; this.ceu.applyFog = false;

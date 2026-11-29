@@ -65,6 +65,11 @@ function categoria(src: T3, obj: T3): string { const c = src.color; if (!c) retu
   if (s < 0.16 && l >= 0.22 && l <= 0.68) return 'pedra';
   return 'geral'; }
 
+/** o melhorarMaterial vai dar textura de detalhe (cenário) ou de chão para este objeto? (esses não podem ser compartilhados) */
+export function ganhaDetalhe(src: T3, obj: T3): boolean {
+  if (src.map) return true; const chao = jogo('ground'); if (chao && obj === chao) return true;
+  return !src.transparent && src.type !== 'MeshBasicMaterial' && obj !== chao && cenario(obj);
+}
 /** chamado uma vez por material novo */
 export function melhorarMaterial(s: Scene, m: StandardMaterial, src: T3, obj: T3) {
   if (src.type === 'MeshToonMaterial' || src.type === 'MeshLambertMaterial') { m.specularColor = new Color3(0.07, 0.07, 0.07); m.specularPower = 24; }

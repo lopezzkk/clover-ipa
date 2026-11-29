@@ -26,7 +26,7 @@ const mk = {
   m4r: L => new L.Matrix4().fromArray(Array.from({ length: 16 }, () => r())), m3: L => new L.Matrix3().fromArray(Array.from({ length: 9 }, () => r())),
   c: L => new L.Color(rnd(), rnd(), rnd()), b: L => new L.Box3(new L.Vector3(r(), r(), r()), new L.Vector3(r(), r(), r())).union(new L.Box3(new L.Vector3(r(), r(), r()), new L.Vector3(r(), r(), r()))),
   s: L => new L.Sphere(new L.Vector3(r(), r(), r()), Math.abs(r())), p: L => new L.Plane(new L.Vector3(r(), r(), r()).normalize(), r()),
-  ray: L => new L.Ray(new L.Vector3(r(), r(), r()), new L.Vector3(r(), r(), r()).normalize()), n: () => r(), n01: () => rnd(), ord: () => ORD[(rnd() * 6) | 0],
+  ray: L => new L.Ray(new L.Vector3(r(), r(), r()), new L.Vector3(r(), r(), r()).normalize()), n: () => r(), n01: () => rnd(), tri: L => new (L.Triangle || T.Triangle)(new L.Vector3(r(), r(), r()), new L.Vector3(r(), r(), r()), new L.Vector3(r(), r(), r())), l3: L => new (L.Line3 || T.Line3)(new L.Vector3(r(), r(), r()), new L.Vector3(r(), r(), r())), ord: () => ORD[(rnd() * 6) | 0],
   hex: () => (rnd() * 0xffffff) | 0, sty: () => ['#ff8800', '#abc', 'rgb(10,200,30)', 'hsl(200,50%,40%)', 'red', 'rebeccapurple', 'rgb(10%,20%,90%)'][(rnd() * 7) | 0],
 };
 // [tipo do objeto, método, tipos dos argumentos]
@@ -38,7 +38,7 @@ const C = [
   ['v3', 'negate', []], ['v3', 'dot', ['v3']], ['v3', 'lengthSq', []], ['v3', 'length', []], ['v3', 'manhattanLength', []], ['v3', 'normalize', []], ['v3', 'setLength', ['n']], ['v3', 'lerp', ['v3', 'n01']], ['v3', 'lerpVectors', ['v3', 'v3', 'n01']],
   ['v3', 'cross', ['v3']], ['v3', 'crossVectors', ['v3', 'v3']], ['v3', 'projectOnVector', ['v3']], ['v3', 'projectOnPlane', ['v3u']], ['v3', 'reflect', ['v3u']], ['v3', 'angleTo', ['v3']], ['v3', 'distanceTo', ['v3']], ['v3', 'distanceToSquared', ['v3']],
   ['v3', 'manhattanDistanceTo', ['v3']], ['v3', 'setFromSphericalCoords', ['n', 'n', 'n']], ['v3', 'setFromCylindricalCoords', ['n', 'n', 'n']], ['v3', 'setFromMatrixPosition', ['m4']], ['v3', 'setFromMatrixScale', ['m4']], ['v3', 'setFromMatrixColumn', ['m4', 'n01']], ['v3', 'equals', ['v3']],
-  ['v4', 'applyMatrix4', ['m4r']], ['v4', 'normalize', []], ['v4', 'lerp', ['v4', 'n01']],
+  ['v4', 'applyMatrix4', ['m4r']], ['v4', 'getComponent', ['n01']], ['v4', 'addScaledVector', ['v4', 'n']], ['v4', 'subVectors', ['v4', 'v4']], ['v4', 'multiply', ['v4']], ['v4', 'setAxisAngleFromQuaternion', ['q']], ['v4', 'setAxisAngleFromRotationMatrix', ['m4']], ['v4', 'clampLength', ['n01', 'n']], ['v4', 'roundToZero', []], ['v4', 'lerpVectors', ['v4', 'v4', 'n01']], ['b', 'intersectsTriangle', ['tri']], ['p', 'intersectsLine', ['l3']], ['q', 'slerpQuaternions', ['q', 'q', 'n01']], ['v4', 'normalize', []], ['v4', 'lerp', ['v4', 'n01']],
   ['q', 'setFromEuler', ['e']], ['q', 'setFromAxisAngle', ['v3u', 'n']], ['q', 'setFromRotationMatrix', ['m4']], ['q', 'setFromUnitVectors', ['v3u', 'v3u']], ['q', 'angleTo', ['q']], ['q', 'rotateTowards', ['q', 'n01']], ['q', 'invert', []],
   ['q', 'multiply', ['q']], ['q', 'premultiply', ['q']], ['q', 'slerp', ['q', 'n01']], ['q', 'normalize', []], ['q', 'dot', ['q']], ['q', 'length', []],
   ['e', 'setFromRotationMatrix', ['m4', 'ord']], ['e', 'setFromQuaternion', ['q', 'ord']], ['e', 'reorder', ['ord']], ['e', 'setFromVector3', ['v3']],

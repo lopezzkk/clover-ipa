@@ -24,6 +24,13 @@ type T3 = any; // objetos do three.js (o jogo usa o r128 global)
 interface Rep { b: AbstractMesh; wm?: Matrix; visto: number; m: Float32Array; tipo: string; mat: T3; geo: T3; geoV: number; matV: number }
 
 const PRIMITIVAS = new Set(['SphereGeometry', 'BoxGeometry', 'CylinderGeometry', 'ConeGeometry', 'TorusGeometry', 'PlaneGeometry', 'CircleGeometry', 'RingGeometry', 'OctahedronGeometry', 'IcosahedronGeometry', 'DodecahedronGeometry', 'TetrahedronGeometry', 'TorusKnotGeometry', 'CapsuleGeometry']);
+/** materiais que podem ser compartilhados: de malha, sem imagem; os do cenário com textura de detalhe ficam de fora (são opacos e não básicos) */
+const TIPOS_COMPART = new Set(['MeshBasicMaterial', 'MeshToonMaterial', 'MeshLambertMaterial', 'MeshPhongMaterial', 'MeshStandardMaterial']);
+export const compartilhavel = (m3: T3) => !!m3 && TIPOS_COMPART.has(m3.type) && !m3.map && !m3.alphaMap && !m3.emissiveMap;
+const hx = (c: T3) => c ? ((c.r * 255) | 0) * 65536 + ((c.g * 255) | 0) * 256 + ((c.b * 255) | 0) : -1;
+const chaveCompart = (s: T3, temCor: boolean) => s.type + '|' + hx(s.color) + '|' + hx(s.emissive) + '|' + (s.emissiveIntensity ?? 1) + '|' + (s.transparent ? 1 : 0) + '|' + s.blending + '|' + (s.depthWrite ? 1 : 0) + '|' + s.side + '|' + (s.alphaTest || 0) + '|' + (s.wireframe ? 1 : 0) + '|' + (s.fog === false ? 0 : 1) + '|' + (temCor && s.vertexColors ? 1 : 0);
+/** liga a transparência da imagem avisando só o material que está usando (o jeito padrão do Babylon reconfere todos) */
+const ligarAlfa = (tx: Texture, m: StandardMaterial) => { (tx as any)._hasAlpha = true; m.markAsDirty(Material.TextureDirtyFlag); };
 export class Tradutor {
   quadro = 0;
   private reps = new Map<T3, Rep>();
@@ -34,6 +41,7 @@ export class Tradutor {
   private texs = new Map<T3, { t: Texture; v: number }>();
   sombraAdd?: (m: AbstractMesh) => void; sombraRem?: (m: AbstractMesh) => void;
   melhorar?: (b: StandardMaterial, src: T3, obj: T3) => void;
+  temDetalhe?: (src: T3, obj: T3) => boolean;
   stats = { objetos: 0, malhas: 0, novos: 0, liberados: 0, reusados: 0, formasNovas: 0, formasReusadas: 0 };
   efeitos: { x: number; y: number; z: number; r: number; c: Color3; novo: boolean }[] = [];
 
@@ -57,6 +65,9 @@ export class Tradutor {
     if (t3.repeat) { t.uScale = t3.repeat.x; t.vScale = t3.repeat.y; } if (t3.offset) { t.uOffset = t3.offset.x; t.vOffset = t3.offset.y; }
     if (t3.magFilter === 1003) t.updateSamplingMode(Texture.NEAREST_SAMPLINGMODE);
     t.anisotropicFilteringLevel = 4;
+    // transparência da imagem decidida JÁ na criação (antes de qualquer material usar): ligar depois faz o Babylon
+    // reconferir TODOS os materiais da cena — com as magias criando imagens, isso travava o quadro por centenas de ms
+    (t as any)._hasAlpha = t3.format !== 1022;
     if (c) c.t.dispose();
     this.texs.set(t3, { t, v: t3.version });
     if (!c && t3.addEventListener) t3.addEventListener('dispose', () => { const x = this.texs.get(t3); if (x) { x.t.dispose(); this.texs.delete(t3); } });
@@ -69,6 +80,11 @@ export class Tradutor {
     // otimização: o material traduzido fica guardado no próprio material do jogo (sem montar texto de chave a cada objeto)
     // e é conferido só uma vez por quadro, mesmo quando centenas de objetos usam o mesmo material
     const slot = temCor ? '__bmC' : '__bm';
+    // MATERIAIS COMPARTILHADOS (otimização das magias): as magias criam centenas de materiais iguais (mesma cor/tipo),
+    // e cada um virava um material novo no Babylon — era o que mais travava na hora de soltar a magia.
+    // Agora materiais sem imagem e iguais em tudo (menos a transparência) usam um só material do Babylon;
+    // a transparência de cada objeto vai na própria malha (visibilidade).
+    if (compartilhavel(m3) && !(m3.__det ??= (this.temDetalhe ? this.temDetalhe(m3, obj) : true))) return this.materialCompart(m3, temCor, obj, slot);
     let c = m3[slot] as { m: StandardMaterial; src: T3; v: string; q?: number; a?: any[] } | undefined;
     if (!c) {
       const k = m3.uuid + (temCor ? 'c' : '');
@@ -76,19 +92,44 @@ export class Tradutor {
       if (!c) {
         // efeitos de magia criam um material brilhante novo a cada uso: os do Babylon são reaproveitados de uma reserva
         const efeito = m3.type === 'MeshBasicMaterial' && !m3.map && m3.blending === 2;
-        let m = efeito ? this.reservaMat.pop() : undefined;
+        let m = efeito ? this.reservaMat.pop() : undefined; const novoM = !m; // material reaproveitado pode já ter malhas: esse avisa no fim
         if (m) { m.metadata = {}; m.alpha = 1; this.stats.reusados++; }
         else { m = new StandardMaterial('m3_' + (m3.name || m3.type), this.s); }
+        (m as any)._blockDirtyMechanism = true; // ainda sem malha: nada para avisar
         m.specularColor = new Color3(0.06, 0.06, 0.06);
         c = { m, src: m3, v: '' }; this.mats.set(k, c);
         if (m3.addEventListener) m3.addEventListener('dispose', () => { const x = this.mats.get(k); if (x) { if (efeito && this.reservaMat.length < 300) this.reservaMat.push(x.m); else x.m.dispose(); this.mats.delete(k); } m3[slot] = undefined; });
         this.copiarMaterial(c, temCor); c.q = this.quadro;
         this.melhorar?.(m, m3, obj);
+        (m as any)._blockDirtyMechanism = false; if (!novoM) m.markAsDirty(Material.AllDirtyFlag);
       }
       m3[slot] = c;
     }
     if (c.q !== this.quadro) { c.q = this.quadro; this.copiarMaterial(c, temCor); }
     return c.m;
+  }
+  private compartMat = new Map<string, { m: StandardMaterial; src: T3; v: string; q?: number; a?: any[] }>(); compartStats = { criados: 0, usos: 0 };
+  /** material compartilhado: a chave são as propriedades que mudam o desenho (sem a transparência); conferida 1× por quadro */
+  private materialCompart(m3: T3, temCor: boolean, obj: T3, slot: string): StandardMaterial {
+    let e = m3[slot] as { k: string; c: any; q: number } | undefined;
+    if (e && e.c.morto) e = undefined; // o material compartilhado foi limpo por falta de uso: pega outro
+    if (e && e.q === this.quadro) return e.c.m;
+    const k = chaveCompart(m3, temCor);
+    if (!e || e.k !== k) {
+      let c = this.compartMat.get(k);
+      if (!c) {
+        if (this.compartMat.size > 600) { // proteção: cores que mudam a cada quadro criariam materiais sem fim → limpa os que ninguém usa há tempo
+          for (const [kk, cc] of this.compartMat) if ((cc.q ?? 0) < this.quadro - 120) { (cc as any).morto = true; cc.m.dispose(); this.compartMat.delete(kk); }
+        }
+        const m = new StandardMaterial('m3c_' + m3.type, this.s); (m as any)._blockDirtyMechanism = true; // novo, ainda sem malha: não precisa avisar ninguém
+        m.specularColor = new Color3(0.06, 0.06, 0.06);
+        c = { m, src: m3, v: '' }; this.compartMat.set(k, c); this.compartStats.criados++;
+        this.copiarMaterial(c, temCor); m.alpha = 1; m.metadata = Object.assign(m.metadata || {}, { compart: true }); this.melhorar?.(m, m3, obj);
+        (m as any)._blockDirtyMechanism = false;
+      }
+      e = { k, c, q: this.quadro }; m3[slot] = e;
+    }
+    e.q = this.quadro; e.c.q = this.quadro; this.compartStats.usos++; return e.c.m;
   }
   private copiarMaterial(c: { m: StandardMaterial; src: T3; v: string }, temCor: boolean) {
     const s = c.src, m = c.m;
@@ -96,7 +137,19 @@ export class Tradutor {
     const a = (c as any).a || ((c as any).a = new Array(16).fill(NaN)); const cc = s.color, ee = s.emissive, mp = s.map;
     const v0 = s.version, v1 = s.opacity, v2 = cc ? cc.r : -1, v3 = cc ? cc.g : -1, v4 = cc ? cc.b : -1, v5 = ee ? ee.r : -1, v6 = ee ? ee.g : -1, v7 = ee ? ee.b : -1, v8 = s.emissiveIntensity, v9 = s.transparent, v10 = s.blending, v11 = s.depthWrite, v12 = s.side, v13 = s.visible, v14 = mp ? mp.version : -1, v15 = mp;
     if (a[0] === v0 && a[1] === v1 && a[2] === v2 && a[3] === v3 && a[4] === v4 && a[5] === v5 && a[6] === v6 && a[7] === v7 && a[8] === v8 && a[9] === v9 && a[10] === v10 && a[11] === v11 && a[12] === v12 && a[13] === v13 && a[14] === v14 && a[15] === v15) return;
+    // cada mudança de propriedade faz o Babylon percorrer TODAS as malhas da cena procurando quem usa o material;
+    // com as magias mexendo em dezenas de materiais por quadro, isso travava. Agora: as mudanças são feitas com o
+    // aviso desligado e, no fim, avisa uma vez só — e nem isso quando só a transparência mudou (sem passar por 1).
+    const novo = a[0] !== a[0]; // NaN: primeira vez (o material ainda não está em nenhuma malha)
+    const soOpacidade = !novo && a[0] === v0 && a[2] === v2 && a[3] === v3 && a[4] === v4 && a[5] === v5 && a[6] === v6 && a[7] === v7 && a[8] === v8 && a[9] === v9 && a[10] === v10 && a[11] === v11 && a[12] === v12 && a[13] === v13 && a[14] === v14 && a[15] === v15;
+    const op0 = v9 ? a[1] : 1, op1 = v9 ? v1 : 1;
+    if (soOpacidade) { a[1] = v1; if (op0 !== 1 && op1 !== 1) { (m as any)._alpha = op1; return; } }
     a[0] = v0; a[1] = v1; a[2] = v2; a[3] = v3; a[4] = v4; a[5] = v5; a[6] = v6; a[7] = v7; a[8] = v8; a[9] = v9; a[10] = v10; a[11] = v11; a[12] = v12; a[13] = v13; a[14] = v14; a[15] = v15;
+    const mm = m as any, antes = mm._blockDirtyMechanism; mm._blockDirtyMechanism = true; // (o campo direto: desligar pelo setter já avisaria tudo de novo)
+    try { this.copiarPropriedades(s, m, temCor); } finally { mm._blockDirtyMechanism = antes; }
+    if (!novo && !antes) m.markAsDirty(Material.AllDirtyFlag);
+  }
+  private copiarPropriedades(s: T3, m: StandardMaterial, temCor: boolean) {
     const basico = s.type === 'MeshBasicMaterial' || s.type === 'SpriteMaterial' || s.type === 'PointsMaterial' || s.type === 'LineBasicMaterial';
     const cor = s.color ? new Color3(s.color.r, s.color.g, s.color.b) : new Color3(1, 1, 1);
     const tx = this.textura(s.map);
@@ -104,16 +157,16 @@ export class Tradutor {
       // sem iluminação: cor × textura (como o MeshBasicMaterial do three). No Babylon, com a luz desligada,
       // o resultado é (cor emissiva) × (textura difusa), por isso a cor vai no emissivo e a imagem no difuso
       m.disableLighting = true; m.diffuseColor = Color3.Black(); m.diffuseTexture = tx; m.emissiveTexture = null; m.emissiveColor = cor; m.metadata = Object.assign(m.metadata || {}, { corBasica: cor });
-      if (tx && tx.hasAlpha === false) tx.hasAlpha = true;
+      if (tx && tx.hasAlpha === false) ligarAlfa(tx, m);
     } else {
       m.disableLighting = false; m.diffuseColor = cor; m.diffuseTexture = tx || m.metadata?.texDet || null;
       const em = s.emissive ? new Color3(s.emissive.r, s.emissive.g, s.emissive.b).scale(s.emissiveIntensity ?? 1) : Color3.Black();
       if (!m.metadata?.emissivoProprio) m.emissiveColor = em;
     }
-    if (tx && s.map && s.map.format === 1023) tx.hasAlpha = true; // RGBA
+    if (tx && s.map && s.map.format === 1023 && !tx.hasAlpha) ligarAlfa(tx, m); // RGBA
     m.alpha = s.transparent ? s.opacity : 1;
     if (s.transparent && tx) m.useAlphaFromDiffuseTexture = true;
-    if (s.alphaTest > 0 && tx) { tx.hasAlpha = true; m.transparencyMode = Material.MATERIAL_ALPHATEST; m.alphaCutOff = s.alphaTest; }
+    if (s.alphaTest > 0 && tx) { if (!tx.hasAlpha) ligarAlfa(tx, m); m.transparencyMode = Material.MATERIAL_ALPHATEST; m.alphaCutOff = s.alphaTest; }
     m.alphaMode = s.blending === 2 ? Constants.ALPHA_ADD : Constants.ALPHA_COMBINE;
     m.disableDepthWrite = s.depthWrite === false;
     // lados: 0 frente (padrão) · 1 só o verso (contorno preto dos personagens) · 2 os dois
@@ -201,11 +254,11 @@ export class Tradutor {
       const usaCor = temCor && !!(m3 && m3.vertexColors);
       // otimização: só mexe quando muda (cada troca marca o material como 'sujo' e o Babylon recalcula tudo)
       if (mesh.useVertexColors !== usaCor) mesh.useVertexColors = usaCor; if (mesh.hasVertexAlpha) mesh.hasVertexAlpha = false;
-      if (m3) { const bm = this.material(m3, usaCor, o); if (mesh.material !== bm) mesh.material = bm; const vv = m3.visible === false ? 0 : 1; if (mesh.visibility !== vv) mesh.visibility = vv; }
+      if (m3) { const bm = this.material(m3, usaCor, o); if (mesh.material !== bm) mesh.material = bm; const vv = m3.visible === false ? 0 : (bm.metadata && bm.metadata.compart && m3.transparent ? m3.opacity : 1); if (mesh.visibility !== vv) mesh.visibility = vv; }
       const dr = o.geometry.drawRange; if (dr && (dr.start > 0 || dr.count !== Infinity) && mesh.subMeshes && mesh.subMeshes[0]) { const tot = mesh.getTotalIndices(); const cnt = Math.min(tot - dr.start, dr.count === Infinity ? tot : dr.count); mesh.subMeshes[0].indexStart = dr.start; mesh.subMeshes[0].indexCount = Math.max(0, cnt); }
       if (o.renderOrder && mesh.alphaIndex !== o.renderOrder) mesh.alphaIndex = o.renderOrder;
       const bmat = mesh.material as StandardMaterial;
-      if (bmat && bmat.alphaMode === Constants.ALPHA_ADD && bmat.alpha > 0.05) { const e = o.matrixWorld.elements; const sc = Math.hypot(e[0], e[1], e[2]); const gs = o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere);
+      if (bmat && bmat.alphaMode === Constants.ALPHA_ADD && bmat.alpha * mesh.visibility > 0.05) { const e = o.matrixWorld.elements; const sc = Math.hypot(e[0], e[1], e[2]); const gs = o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere);
         this.efeitos.push({ x: e[12], y: e[13], z: e[14], r: Math.min(6, (gs ? gs.radius : 0.5) * sc), c: (bmat.metadata && bmat.metadata.corBasica) || bmat.emissiveColor, novo: r.visto === this.quadro && r.geoV === -1 }); r.geoV = 0; }
     } else if (tipo === 'sprite') {
       const bm = this.material(o.material, false, o); if (r.b.material !== bm) r.b.material = bm;
