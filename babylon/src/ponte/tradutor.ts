@@ -231,6 +231,8 @@ export class Tradutor {
     let r = this.reps.get(o);
     const tipo = o.isSprite ? 'sprite' : o.isPoints ? 'pontos' : o.isLine ? 'linha' : o.isSkinnedMesh ? 'pele' : o.isMesh ? 'malha' : '';
     if (!tipo) return null;
+    // forma ainda vazia (o jogo cria a malha e só depois põe os pontos): o three.js não desenhava nada, aqui também não
+    if (tipo !== 'sprite' && (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position)) return null;
     if (!r) {
       let b: AbstractMesh;
       if (tipo === 'sprite') { b = CreatePlane('sprite', { size: 1 }, this.s); (b as Mesh).billboardMode = Mesh.BILLBOARDMODE_ALL; }
