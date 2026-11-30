@@ -167,6 +167,10 @@ export class Tradutor {
     m.alpha = s.transparent ? s.opacity : 1;
     if (s.transparent && tx) m.useAlphaFromDiffuseTexture = true;
     if (s.alphaTest > 0 && tx) { if (!tx.hasAlpha) ligarAlfa(tx, m); m.transparencyMode = Material.MATERIAL_ALPHATEST; m.alphaCutOff = s.alphaTest; }
+    // igual ao three.js: material opaco (sem transparência e sem corte) ignora a transparência da imagem
+    // (antes o Babylon recortava as partes transparentes da imagem — ex.: o miolo escuro da fenda espacial sumia)
+    else if (!s.transparent && tx) m.transparencyMode = Material.MATERIAL_OPAQUE;
+    else m.transparencyMode = null;
     m.alphaMode = s.blending === 2 ? Constants.ALPHA_ADD : Constants.ALPHA_COMBINE;
     m.disableDepthWrite = s.depthWrite === false;
     // lados: 0 frente (padrão) · 1 só o verso (contorno preto dos personagens) · 2 os dois

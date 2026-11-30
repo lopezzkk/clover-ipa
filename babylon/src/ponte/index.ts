@@ -46,6 +46,10 @@ import { Natureza } from './natureza';
 
 type T3 = any;
 import { alcanceDe } from './alcance';
+/** celular/tablet (tela de toque): a placa de vídeo é bem mais fraca que no computador */
+const TOQUE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** no celular o desenho 3D vai até 1,5× pixels (o jogo pedia 2× no alto/ultra): ~45% menos pontos para pintar, ainda nítido */
+const prReal = (p: number) => TOQUE ? Math.min(p, 1.5) : p;
 type Nivel = 'muitobaixo' | 'baixo' | 'medio' | 'alto' | 'ultra';
 
 class Ponte {
@@ -65,7 +69,7 @@ class Ponte {
       shadowMap: { enabled: true, autoUpdate: false, needsUpdate: false, type: 1 },
       capabilities: { isWebGL2: true, getMaxAnisotropy: () => 8, maxTextures: 16, precision: 'highp' },
       info: { render: { calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 }, reset() {} },
-      setPixelRatio(p: number) { self.pr = p || 1; if (self.engine) { self.engine.setHardwareScalingLevel(1 / self.pr); self.engine.resize(); } },
+      setPixelRatio(p: number) { self.pr = p || 1; if (self.engine) { self.engine.setHardwareScalingLevel(1 / prReal(self.pr)); self.engine.resize(); } },
       getPixelRatio() { return self.pr; },
       setSize(_w: number, _h: number, _s?: boolean) { if (self.engine) self.engine.resize(); },
       getSize(v: T3) { const w = cv.clientWidth, h = cv.clientHeight; return v ? v.set(w, h) : { x: w, y: h, width: w, height: h }; },
@@ -93,7 +97,7 @@ class Ponte {
       c3.after(cv); }
     const nv = this.lerNivel();
     this.engine = new Engine(cv, nv !== 'muitobaixo' && nv !== 'baixo', { stencil: true, preserveDrawingBuffer: false, powerPreference: 'high-performance', adaptToDeviceRatio: false, doNotHandleContextLost: false });
-    if (this.canvasPrincipal) this.engine.setHardwareScalingLevel(1 / this.pr);
+    if (this.canvasPrincipal) this.engine.setHardwareScalingLevel(1 / prReal(this.pr));
     const s = this.scene = new Scene(this.engine);
     s.useRightHandedSystem = true; s.skipPointerMovePicking = true; s.blockMaterialDirtyMechanism = false;
     s.ambientColor = new Color3(0.2, 0.2, 0.22);
@@ -122,7 +126,7 @@ class Ponte {
 
   private aplicarNivel(n: Nivel, R: T3) {
     this.nivel = n; const s = this.scene;
-    this.engine.setHardwareScalingLevel(1 / Math.max(0.5, (R.getPixelRatio && R.getPixelRatio()) || 1));
+    this.engine.setHardwareScalingLevel(1 / prReal(Math.max(0.5, (R.getPixelRatio && R.getPixelRatio()) || 1)));
     // sombras: em cascata (nítidas perto e alcance longo)
     if (this.sombra) { this.sombra.dispose(); this.sombra = null; }
     const sol = [...this.luzes.values()].find(l => l instanceof DirectionalLight) as DirectionalLight | undefined;
@@ -130,11 +134,12 @@ class Ponte {
       // ultra: 2048 com filtro alto (antes 4096: 4× a memória e o custo, sem diferença visível na área de 96 m da sombra)
       const res = n === 'ultra' ? 2048 : n === 'alto' ? 2048 : n === 'medio' ? 2048 : 1024;
       // sombra que acompanha o jogador (como no jogo original): nítida perto, sem custo longe
-      const g = new ShadowGenerator(res, sol); g.usePercentageCloserFiltering = true; g.filteringQuality = n === 'ultra' ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM;
+      const g = new ShadowGenerator(res, sol); g.usePercentageCloserFiltering = true; g.filteringQuality = TOQUE ? ShadowGenerator.QUALITY_LOW : n === 'ultra' ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM; // no celular: filtro da borda da sombra mais simples (cada ponto da tela lê menos vezes a sombra)
       g.darkness = 0.12; g.bias = 0.0015; g.normalBias = 0.02; g.transparencyShadow = false;
       sol.autoUpdateExtends = false; sol.autoCalcShadowZBounds = false; this.raioSombra = n === 'ultra' || n === 'alto' ? 48 : 36;
       sol.orthoLeft = -this.raioSombra; sol.orthoRight = this.raioSombra; sol.orthoTop = this.raioSombra; sol.orthoBottom = -this.raioSombra; sol.shadowMinZ = 1; sol.shadowMaxZ = 400;
       for (const m of this.casters) g.addShadowCaster(m, false);
+      if (TOQUE) { const sm = g.getShadowMap(); if (sm) sm.refreshRate = 2; } // celular: o mapa de sombra é refeito a cada 2 quadros (metade do trabalho; o sol anda devagar)
       this.sombra = g;
     }
     // brilho só nos efeitos de magia (materiais de soma de luz) e no que o jogo já marca como brilhante
@@ -143,9 +148,10 @@ class Ponte {
     if (n !== 'muitobaixo') {
       // com 2× pixels a camada de brilho usa uma fração menor da tela: mesmo tamanho real, 1/2,5 do trabalho
       const gl = new GlowLayer('brilho', s, { mainTextureRatio: n === 'baixo' ? 0.25 : telaFina ? 0.25 : 0.4, blurKernelSize: n === 'baixo' ? 16 : 32 }); gl.intensity = 0.55;
-      gl.customEmissiveColorSelector = (mesh, _sub, mat, res) => { const m = mat as StandardMaterial; const cc = (m && (m.metadata?.corBasica || m.emissiveColor)); if (m && (m.alphaMode === Constants.ALPHA_ADD || m.metadata?.brilha)) res.set(cc.r * 0.45 * m.alpha, cc.g * 0.45 * m.alpha, cc.b * 0.45 * m.alpha, 1); else res.set(0, 0, 0, 0); void mesh; };
+      gl.customEmissiveColorSelector = (mesh, _sub, mat, res) => { const m = mat as StandardMaterial; const cc = (m && (m.metadata?.corBasica || m.emissiveColor)); if (m && (m.alphaMode === Constants.ALPHA_ADD || m.metadata?.brilha)) { const a = 0.45 * m.alpha * mesh.visibility; res.set(cc.r * a, cc.g * a, cc.b * a, 1); } else res.set(0, 0, 0, 0); }; // a transparência de cada objeto (malha) também apaga o brilho
       // otimização: a camada de brilho só desenha o que brilha (antes desenhava a cena inteira de novo, em preto)
-      const so = (m: AbstractMesh) => { const mt = m.material as StandardMaterial; return !!mt && (mt.alphaMode === Constants.ALPHA_ADD || !!mt.metadata?.brilha); };
+      // também entram (em preto, só para tapar o brilho que está atrás) as peças opacas de efeito sem luz (ex.: o miolo escuro da fenda espacial)
+      const so = (m: AbstractMesh) => { const mt = m.material as StandardMaterial; return !!mt && (mt.alphaMode === Constants.ALPHA_ADD || !!mt.metadata?.brilha || (mt.disableLighting && !mt.needAlphaBlendingForMesh(m) && m.name === 'malha')); };
       (gl as any)._shouldRenderMesh = so; const thin = (gl as any)._thinEffectLayer; if (thin) { const orig = thin._shouldRenderMesh.bind(thin); thin._shouldRenderMesh = (m: AbstractMesh) => so(m) && orig(m); }
       this.glow = gl;
     }
@@ -153,7 +159,7 @@ class Ponte {
     if (this.pipe) { this.pipe.dispose(); this.pipe = null; } if (this.ssao) { this.ssao.dispose(); this.ssao = null; }
     const ip = s.imageProcessingConfiguration; ip.toneMappingEnabled = true; ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; ip.exposure = 1.1; ip.contrast = 1.1;
     if (n === 'medio' || n === 'alto' || n === 'ultra') {
-      const p = new DefaultRenderingPipeline('pos', true, s, [this.cam]);
+      const p = new DefaultRenderingPipeline('pos', !TOQUE, s, [this.cam]); // no celular sem HDR: as imagens intermediárias ficam com metade do tamanho na memória
       p.fxaaEnabled = true; p.bloomEnabled = true; p.bloomThreshold = 0.9; p.bloomWeight = n === 'medio' ? 0.22 : 0.32; p.bloomKernel = telaFina ? 32 : 40; p.bloomScale = telaFina ? 0.35 : 0.5;
       p.imageProcessingEnabled = true; p.imageProcessing.toneMappingEnabled = true; p.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; p.imageProcessing.exposure = 1.1; p.imageProcessing.contrast = 1.12;
       p.imageProcessing.vignetteEnabled = true; p.imageProcessing.vignetteWeight = 0.9; p.imageProcessing.vignetteColor = new Color4(0.08, 0.05, 0.02, 0);

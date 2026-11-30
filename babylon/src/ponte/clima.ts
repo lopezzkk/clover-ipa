@@ -59,6 +59,8 @@ export class Clima {
     const porSol = Math.max(0, 1 - Math.min(Math.abs(tod - 18.2), Math.abs(tod - 6)) / 1.6); // perto do nascer/pôr do sol
     let cor = Color3.Lerp(new Color3(0.13, 0.15, 0.24), new Color3(1, 1, 1), Math.max(0, Math.min(1, dia)));
     cor = Color3.Lerp(cor, new Color3(1, 0.62, 0.42), porSol * 0.75); cor = Color3.Lerp(cor, new Color3(0.42, 0.44, 0.48).scale(0.3 + dia * 0.7), rk * 0.85);
+    // magias que escurecem o céu (dimensão espacial, sombra, sangue...): as nuvens escurecem junto (antes ficavam brancas no céu escuro)
+    try { const E = (0, eval)("typeof ENV!=='undefined'?ENV:null"); if (E && E.k > 0.001) { const ouro = E.mode === 'gold' || E.mode === 'fire'; if (!ouro) cor = cor.scale(1 - 0.8 * Math.min(1, E.k)); } } catch { /* sem ENV */ }
     this.mN.emissiveColor = cor; this.mN.alpha = 0.72 + rk * 0.28; this.nuvens.setEnabled(nivel !== 'muitobaixo');
     // chuva
     const fat = ({ muitobaixo: 0.15, baixo: 0.35, medio: 0.6, alto: 0.85, ultra: 1 } as Record<string, number>)[nivel] ?? 0.6;
