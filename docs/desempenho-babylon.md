@@ -106,3 +106,10 @@ Medido com amostras sem média (`PONTE141.bruto = {}`), 35–40 quadros por roda
 - Quem faz sombra: só dentro da área de sombra (+8 m), e peças com raio < 0,3 m só a até 20 m do jogador. Sombras na vila: 84 → 73.
 - Telas com 2× pixels (alto e ultra no celular): camada de brilho em 25% da tela (antes 40%), bloom em 35% (antes 50%) com núcleo 32 (antes 40), sem a passada de nitidez (a imagem já é nítida). Mesmo tamanho na imagem, bem menos pixels processados.
 - Teste com tela de celular (2× pixels), Ultra: na versão anterior, soltar a magia de fogo travou o jogo (apareceu "O jogo parou de responder"); na nova, rodou normal. Desenhos por quadro 340 → 329. Fotos antes/depois iguais.
+
+## Rodada 9 — vídeo do iPhone (30/11/2026)
+
+- Vídeo do dono (iPhone, versão publicada): contando quadros diferentes no vídeo, o jogo rodava a ~6–16 quadros/s, com paradas de até 1 s.
+- Medido com tela de celular (844×390, densidade 3) e desenho por software: o custo é quase todo **pintar os pontos da tela** — 2× pixels ≈ 1.060 ms por quadro, 1,5× ≈ 710, 1× ≈ 385; sombras ~20%; brilho, bloom e FXAA ~5–10% cada.
+- **Celular (tela de toque):** 3D desenhado até 1,5× pixels; filtro da borda da sombra simples; mapa de sombra refeito a cada 2 quadros; efeitos de tela sem HDR. Resultado no teste: médio 476 → 411 ms, alto 916 → 568 ms, ultra 1.218 → 691 ms por quadro (−14%, −38%, −43%). Computador não muda.
+- **Correções visuais (comparando com a versão antiga, magia por magia):** brilho dos efeitos agora respeita a transparência de cada objeto (os pilares da Dimensão Espacial pareciam blocos sólidos); material opaco com imagem não recorta mais as partes transparentes e peças opacas de efeito tapam o brilho atrás (o miolo escuro da Fenda Espacial voltou); nuvens escurecem junto quando uma magia escurece o céu.
